@@ -35,8 +35,9 @@ dependencies:
       - faiss-cpu==1.8.0
       - chromadb==0.5.3
 
-      # Firebase
-      - firebase-admin==6.5.0
+      # Firebase (REST API – no requiere Service Account)
+      # firebase-admin==6.5.0  # solo necesario si usas Service Account
+      httpx==0.27.0
 
       # Data / Utils
       - pydantic==2.7.4

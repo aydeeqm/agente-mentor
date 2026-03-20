@@ -30,44 +30,30 @@ def _build_queries(
     suggested_skills: List[Dict[str, Any]],
     seniority_level: str,
 ) -> List[str]:
-    """
-    Create a diverse set of natural-language queries for the vector store.
-    """
     queries: List[str] = []
 
-    # High-priority gap skills → most important queries
     for skill in suggested_skills:
         if skill.get("priority") == "high":
             queries.append(f"course to learn {skill['name']} from scratch")
-            queries.append(
-                f"{skill['name']} {seniority_level} developer course"
-            )
+            queries.append(f"{skill['name']} {seniority_level} developer course")
 
-    # Current skills that are not yet mastered → deepen them
     for skill in current_skills:
         if skill.get("level") not in SKIP_LEVELS:
-            queries.append(
-                f"intermediate to advanced {skill['name']} course"
-            )
+            queries.append(f"intermediate to advanced {skill['name']} course")
 
-    # Medium-priority gap skills
     for skill in suggested_skills:
         if skill.get("priority") == "medium":
             queries.append(f"learn {skill['name']} course")
 
-    # Generic query based on seniority
-    queries.append(
-        f"software development {seniority_level} level career path course"
-    )
+    queries.append(f"software development {seniority_level} level career path course")
 
-    # Deduplicate while preserving order
     seen = set()
     unique = []
     for q in queries:
         if q not in seen:
             seen.add(q)
             unique.append(q)
-    return unique[:12]  # cap to avoid too many API calls
+    return unique[:12]
 
 
 def _already_mastered_skill_names(current_skills: List[Dict[str, Any]]) -> set:
@@ -79,12 +65,9 @@ def _already_mastered_skill_names(current_skills: List[Dict[str, Any]]) -> set:
 
 
 def course_matching_node(state: Dict[str, Any]) -> Dict[str, Any]:
-    """
-    LangGraph node: find relevant courses via semantic search.
-    """
-    logger.info(
-        "[CourseMatcher] Starting for session %s", state.get("session_id")
-    )
+    """LangGraph node: find relevant courses via semantic search."""
+    session_id = state.get("session_id", "?")
+    logger.info(f"[CourseMatcher] Iniciando para session {session_id}")
 
     current_skills: List[Dict[str, Any]] = state.get("current_skills", [])
     suggested_skills: List[Dict[str, Any]] = state.get("suggested_skills", [])
@@ -94,15 +77,15 @@ def course_matching_node(state: Dict[str, Any]) -> Dict[str, Any]:
     mastered = _already_mastered_skill_names(current_skills)
     queries = _build_queries(current_skills, suggested_skills, seniority_level)
 
-    logger.debug("[CourseMatcher] Running %d queries against vector store.", len(queries))
+    logger.debug(f"[CourseMatcher] Ejecutando {len(queries)} queries contra el vector store")
 
     try:
         raw_courses = vector_store_service.multi_query_search(
             queries, k_per_query=K_PER_QUERY
         )
     except Exception as exc:
-        error_msg = f"Vector store search failed: {exc}"
-        logger.error("[CourseMatcher] %s", error_msg)
+        error_msg = f"Vector store search falló: {exc}"
+        logger.error(f"[CourseMatcher] {error_msg}")
         errors.append(error_msg)
         return {
             "matched_courses": [],
@@ -110,7 +93,6 @@ def course_matching_node(state: Dict[str, Any]) -> Dict[str, Any]:
             "current_step": "course_matcher",
         }
 
-    # Filter and cap
     filtered = [
         c for c in raw_courses
         if not any(
@@ -119,9 +101,7 @@ def course_matching_node(state: Dict[str, Any]) -> Dict[str, Any]:
         )
     ][:MAX_COURSES]
 
-    logger.info(
-        "[CourseMatcher] Found %d relevant courses (after filtering).", len(filtered)
-    )
+    logger.info(f"[CourseMatcher] {len(filtered)} cursos relevantes encontrados (después de filtrar)")
 
     return {
         "matched_courses": filtered,

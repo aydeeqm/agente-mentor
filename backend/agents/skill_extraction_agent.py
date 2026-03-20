@@ -23,12 +23,10 @@ from utils.logger import logger
 
 def _parse_llm_json(raw: str) -> dict:
     """Extract the first JSON object from an LLM response string."""
-    # Strip markdown code fences if present
     raw = re.sub(r"```(?:json)?", "", raw).strip()
-    # Find the first { ... } block
     match = re.search(r"\{.*\}", raw, re.DOTALL)
     if not match:
-        raise ValueError("No JSON object found in LLM response.")
+        raise ValueError("No se encontró un objeto JSON en la respuesta del LLM.")
     return json.loads(match.group())
 
 
@@ -48,19 +46,16 @@ def _call_llm(cv_text: str) -> dict:
 
 
 def skill_extraction_node(state: Dict[str, Any]) -> Dict[str, Any]:
-    """
-    LangGraph node: extract skills from CV text via LLM.
-    """
-    logger.info(
-        "[SkillExtractor] Starting for session %s", state.get("session_id")
-    )
+    """LangGraph node: extract skills from CV text via LLM."""
+    session_id = state.get("session_id", "?")
+    logger.info(f"[SkillExtractor] Iniciando para session {session_id}")
 
     cv_text: str = state.get("cv_text", "")
     errors: list = list(state.get("errors", []))
 
     if not cv_text.strip():
-        error_msg = "cv_text is empty – cannot extract skills."
-        logger.error("[SkillExtractor] %s", error_msg)
+        error_msg = "cv_text está vacío – no se pueden extraer habilidades."
+        logger.error(f"[SkillExtractor] {error_msg}")
         errors.append(error_msg)
         return {
             "current_skills": [],
@@ -75,15 +70,16 @@ def skill_extraction_node(state: Dict[str, Any]) -> Dict[str, Any]:
 
     try:
         result = _call_llm(cv_text)
+        n_skills = len(result.get("current_skills", []))
+        n_suggested = len(result.get("suggested_skills", []))
+        seniority = result.get("seniority_level", "unknown")
         logger.info(
-            "[SkillExtractor] Extracted %d current skills, %d suggestions. Seniority: %s",
-            len(result.get("current_skills", [])),
-            len(result.get("suggested_skills", [])),
-            result.get("seniority_level", "unknown"),
+            f"[SkillExtractor] {n_skills} habilidades actuales, "
+            f"{n_suggested} sugeridas. Seniority: {seniority}"
         )
         return {
             "candidate_name": result.get("candidate_name"),
-            "seniority_level": result.get("seniority_level", "unknown"),
+            "seniority_level": seniority,
             "years_total_experience": result.get("years_total_experience"),
             "current_skills": result.get("current_skills", []),
             "suggested_skills": result.get("suggested_skills", []),
@@ -92,8 +88,8 @@ def skill_extraction_node(state: Dict[str, Any]) -> Dict[str, Any]:
             "current_step": "skill_extractor",
         }
     except Exception as exc:
-        error_msg = f"Skill extraction LLM call failed: {exc}"
-        logger.error("[SkillExtractor] %s", error_msg)
+        error_msg = f"LLM skill extraction falló: {exc}"
+        logger.error(f"[SkillExtractor] {error_msg}")
         errors.append(error_msg)
         return {
             "current_skills": [],

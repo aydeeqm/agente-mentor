@@ -12,11 +12,16 @@ from __future__ import annotations
 import sys
 import os
 
-# Make sure backend/ is on the path
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# Asegura que backend/ esté en el path independiente de desde dónde se ejecute
+_BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, _BACKEND_DIR)
 
 from dotenv import load_dotenv
-load_dotenv()
+
+# Carga el .env desde backend/ de forma explícita
+_ENV_PATH = os.path.join(_BACKEND_DIR, ".env")
+load_dotenv(dotenv_path=_ENV_PATH, override=True)
+print(f"[Seed] Cargando .env desde: {_ENV_PATH}")
 
 COURSE_CATALOG = [
     # ── Python ────────────────────────────────────────────────────────────
@@ -293,17 +298,43 @@ COURSE_CATALOG = [
 
 
 def main() -> None:
-    from services.firebase_service import upsert_course
+    from services.firebase_service import test_connection, upsert_course
     from services.vector_store_service import vector_store_service
 
-    print(f"[Seed] Uploading {len(COURSE_CATALOG)} courses to Firebase…")
-    for course in COURSE_CATALOG:
-        upsert_course(course["id"], course)
-        print(f"  ✓ {course['id']} – {course['title']}")
+    # ── 1. Verificar conexión Firebase ────────────────────────────────────
+    print("\n[Seed] Verificando conexión con Firebase Realtime Database…")
+    if not test_connection():
+        print(
+            "\n[Seed] ✗ No se pudo conectar a Firebase.\n"
+            "  → Verifica FIREBASE_DATABASE_URL en backend/.env\n"
+            "  → Ve a Firebase Console → Realtime Database → Reglas y configura:\n"
+            '     { "rules": { ".read": true, ".write": true } }\n'
+        )
+        # Continúa de todas formas para construir el índice FAISS local
+    else:
+        # ── 2. Subir cursos a Firebase ────────────────────────────────────
+        print(f"\n[Seed] Subiendo {len(COURSE_CATALOG)} cursos a Firebase…")
+        ok_count = 0
+        for course in COURSE_CATALOG:
+            success = upsert_course(course["id"], course)
+            status = "✓" if success else "✗"
+            print(f"  {status} {course['id']} – {course['title']}")
+            if success:
+                ok_count += 1
 
-    print("\n[Seed] Building vector index…")
-    vector_store_service.build_index(COURSE_CATALOG)
-    print("[Seed] Done! Vector index built and courses seeded in Firebase.")
+        print(f"\n[Seed] Firebase: {ok_count}/{len(COURSE_CATALOG)} cursos guardados.")
+
+    # ── 3. Construir índice vectorial FAISS (siempre, incluso sin Firebase) ──
+    print("\n[Seed] Construyendo índice vectorial FAISS con OpenAI Embeddings…")
+    print("       (Esto puede tardar 20-40 segundos en la primera vez)")
+    try:
+        vector_store_service.build_index(COURSE_CATALOG)
+        print(f"[Seed] ✓ Índice FAISS construido con {len(COURSE_CATALOG)} cursos.")
+        print("[Seed] ✓ Seed completado exitosamente.")
+    except Exception as exc:
+        print(f"\n[Seed] ✗ Error construyendo índice FAISS: {exc}")
+        print("  → Verifica que OPENAI_API_KEY esté configurado en backend/.env")
+        sys.exit(1)
 
 
 if __name__ == "__main__":

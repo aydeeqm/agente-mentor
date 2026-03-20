@@ -22,14 +22,15 @@ def pdf_parser_node(state: Dict[str, Any]) -> Dict[str, Any]:
       - current_step   : "pdf_parser"
       - errors         : list (appended on failure)
     """
-    logger.info("[PDFParser] Starting PDF extraction for session %s", state.get("session_id"))
+    session_id = state.get("session_id", "?")
+    logger.info(f"[PDFParser] Iniciando extracción para session {session_id}")
 
     pdf_path: str = state.get("pdf_path", "")
     errors: list = list(state.get("errors", []))
 
     if not pdf_path:
-        error_msg = "pdf_path is missing from state."
-        logger.error("[PDFParser] %s", error_msg)
+        error_msg = "pdf_path no está presente en el estado."
+        logger.error(f"[PDFParser] {error_msg}")
         errors.append(error_msg)
         return {
             "cv_text": "",
@@ -39,9 +40,7 @@ def pdf_parser_node(state: Dict[str, Any]) -> Dict[str, Any]:
 
     try:
         cv_text = extract_text_from_pdf(pdf_path)
-        logger.info(
-            "[PDFParser] Successfully extracted %d characters.", len(cv_text)
-        )
+        logger.info(f"[PDFParser] Extracción exitosa: {len(cv_text)} caracteres.")
         return {
             "cv_text": cv_text,
             "errors": errors,
@@ -49,7 +48,7 @@ def pdf_parser_node(state: Dict[str, Any]) -> Dict[str, Any]:
         }
     except Exception as exc:
         error_msg = f"PDF extraction failed: {exc}"
-        logger.error("[PDFParser] %s", error_msg)
+        logger.error(f"[PDFParser] {error_msg}")
         errors.append(error_msg)
         return {
             "cv_text": "",
